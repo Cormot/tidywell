@@ -444,8 +444,12 @@ footer ul a{display:inline-block;padding:.25rem 0}
       <div class="quote-card" id="quote">
         <p class="eyebrow">Request a quote</p>
         <h3>Tell us what you need</h3>
-        <p class="form-note">Fill this in and we’ll get back to you. Sending opens your email app addressed to us — or just call <a href="tel:+15874150175"><strong>(587) 415-0175</strong></a>.</p>
-        <form id="quote-form">
+        <p class="form-note">Fill this in and send it straight to us — we’ll get back to you. Or just call <a href="tel:+15874150175"><strong>(587) 415-0175</strong></a>.</p>
+        <form id="quote-form" action="https://formsubmit.co/quotes@tidywell.top" method="POST">
+          <input type="hidden" name="_subject" value="TidyWell quote request">
+          <input type="hidden" name="_template" value="table">
+          <input type="hidden" name="_captcha" value="false">
+          <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
           <div class="two">
             <div class="field"><label for="f-name">Your name</label><input id="f-name" name="name" autocomplete="name" required placeholder="Full name"></div>
             <div class="field"><label for="f-phone">Phone</label><input id="f-phone" name="phone" type="tel" autocomplete="tel" required placeholder="(587) 000-0000"></div>
@@ -484,7 +488,7 @@ footer ul a{display:inline-block;padding:.25rem 0}
             <textarea id="f-details" name="details" placeholder="Preferred date, pets, areas that need extra attention…"></textarea>
           </div>
           <button class="btn btn-teal" type="submit" style="width:100%">Send quote request</button>
-          <div class="form-status" id="form-status" role="status"></div>
+          <div class="form-status" id="form-status" role="status" aria-live="polite"></div>
         </form>
       </div>
     </div>
@@ -599,7 +603,7 @@ footer ul a{display:inline-block;padding:.25rem 0}
     });
   });
 
-  /* Quote form -> email */
+  /* Quote form -> direct submit, with email-app fallback */
   var form = document.getElementById("quote-form");
   var status = document.getElementById("form-status");
   form.addEventListener("submit", function(e){
@@ -618,11 +622,50 @@ footer ul a{display:inline-block;padding:.25rem 0}
       (d.get("details") || "—")
     ];
     var subject = "TidyWell quote request — " + (d.get("service") || "Cleaning") + " in " + (d.get("area") || "Edmonton");
-    var href = "mailto:quotes@tidywell.top?subject=" + encodeURIComponent(subject) +
-               "&body=" + encodeURIComponent(lines.join("\n"));
-    status.textContent = "Opening your email app with your request filled in — just press send. Prefer to talk? Call (587) 415-0175.";
+    var submitBtn = form.querySelector('button[type="submit"]');
+    var originalLabel = submitBtn.textContent;
+    var payload = {
+      name: d.get("name") || "",
+      phone: d.get("phone") || "",
+      email: d.get("email") || "",
+      service: d.get("service") || "",
+      area: d.get("area") || "",
+      size: d.get("size") || "",
+      frequency: d.get("frequency") || "",
+      details: d.get("details") || "",
+      _subject: subject,
+      _template: "table",
+      _captcha: "false",
+      _honey: d.get("_honey") || ""
+    };
+    if (payload.email) payload._replyto = payload.email;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Sending…";
+    status.textContent = "Sending your quote request…";
     status.className = "form-status show";
-    window.location.href = href;
+    fetch("https://formsubmit.co/ajax/quotes@tidywell.top", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function(response){
+      return response.json().catch(function(){ return {}; }).then(function(result){
+        if (!response.ok || !(result.success === true || result.success === "true")){
+          throw new Error(result.message || "Direct submit failed");
+        }
+        form.reset();
+        status.textContent = "Quote request sent — thank you. We’ll get back to you soon. Prefer to talk sooner? Call (587) 415-0175.";
+        status.className = "form-status show";
+      });
+    }).catch(function(){
+      var href = "mailto:quotes@tidywell.top?subject=" + encodeURIComponent(subject) +
+                 "&body=" + encodeURIComponent(lines.join("\n"));
+      status.textContent = "Direct sending didn’t go through, so we’re opening your email app with your request filled in — just press send. Prefer to talk? Call (587) 415-0175.";
+      status.className = "form-status show";
+      window.location.href = href;
+    }).then(function(){
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalLabel;
+    });
   });
 })();
 </script>
